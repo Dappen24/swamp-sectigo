@@ -10,10 +10,14 @@ renews or revokes a certificate.
 | `list_cert_types` | List the SSL certificate types your API client can see   |
 | `find_certs`      | Find certificates by common name (status, expiry, owner) |
 | `download_cert`   | Save a certificate or its chain to `~/Downloads`         |
+| `find_domains`    | Find domains by name (validation status and expiry)      |
 
 `download_cert` formats: `full-chain` (default), `certificate`, `bundle`
 (intermediates and root) and `pkcs7`. None of them contain a private key.
 Downloading the same ID and format again overwrites the file.
+
+`find_domains` needs an API key whose role can read domains and domain
+validation.
 
 ## Setup
 
@@ -35,6 +39,7 @@ swamp behavior create @dappen/sectigo sectigo \
 ```bash
 swamp behavior run sectigo find_certs --input commonName=www.example.com
 swamp behavior run sectigo download_cert --input sslId=12345 --input format=certificate
+swamp behavior run sectigo find_domains --input domain=example.com
 ```
 
 It uses the hosts `auth.sso.sectigo.com` and `admin.enterprise.sectigo.com`.

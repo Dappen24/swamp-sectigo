@@ -119,14 +119,18 @@ async function sectigoGet(context: MethodContext, path: string) {
 
 /**
  * The `@dappen/sectigo` behavior: list certificate types, find certificates and
- * download them. Every method only reads from Sectigo.
+ * domains, and download certificates. Every method only reads from Sectigo.
  */
 export const model = {
   type: "@dappen/sectigo",
-  version: "2026.12.24.2",
+  version: "2026.12.24.3",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "Add certificate search and download",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.24.3",
+    description: "Add domain search",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: GlobalArgs,
@@ -145,6 +149,18 @@ export const model = {
       schema: z.object({
         commonName: z.string(),
         certs: z.array(z.record(z.string(), z.unknown())),
+        mayHaveMore: z.boolean(),
+        fetchedAt: z.string(),
+      }),
+      lifetime: "7d",
+      garbageCollection: 5,
+    },
+    "domain_search": {
+      description: "Domains matching a name, with their validation status",
+      schema: z.object({
+        domain: z.string(),
+        domains: z.array(z.record(z.string(), z.unknown())),
+        validations: z.array(z.record(z.string(), z.unknown())),
         mayHaveMore: z.boolean(),
         fetchedAt: z.string(),
       }),
@@ -211,6 +227,48 @@ export const model = {
             commonName: args.commonName,
             certs,
             mayHaveMore: certs.length === PAGE_SIZE,
+            fetchedAt: new Date().toISOString(),
+          },
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    find_domains: {
+      description:
+        "Find domains by name: registration and validation status (read-only)",
+      arguments: z.object({
+        domain: z.string().min(1).describe("Domain name, like example.com"),
+      }),
+      execute: async (args: { domain: string }, context: MethodContext) => {
+        context.logger.info("Searching for domain {domain}", {
+          domain: args.domain,
+        });
+        const size = String(PAGE_SIZE);
+        const domains = await readList(
+          await sectigoGet(
+            context,
+            `/domain/v1?${new URLSearchParams({ name: args.domain, size })}`,
+          ),
+        );
+        const validations = await readList(
+          await sectigoGet(
+            context,
+            `/dcv/v1/validation?${new URLSearchParams({
+              domain: args.domain,
+              size,
+            })}`,
+          ),
+        );
+        context.logger.info("Found {count} domains", { count: domains.length });
+        const handle = await context.writeResource(
+          "domain_search",
+          `domain_search_${args.domain.replace(/[^A-Za-z0-9.-]/g, "_")}`,
+          {
+            domain: args.domain,
+            domains,
+            validations,
+            mayHaveMore: domains.length === PAGE_SIZE ||
+              validations.length === PAGE_SIZE,
             fetchedAt: new Date().toISOString(),
           },
         );

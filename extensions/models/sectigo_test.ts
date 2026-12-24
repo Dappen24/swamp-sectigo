@@ -98,3 +98,22 @@ Deno.test("a 429 reply is tried again", async () => {
     assertEquals(urls.length, 3);
   });
 });
+
+Deno.test("find_domains saves domains with their validation status", async () => {
+  const written: Record<string, unknown>[] = [];
+  const replies = [
+    login(),
+    Response.json([{ id: 1 }]),
+    login(),
+    Response.json([{ dcvStatus: "VALIDATED" }]),
+  ];
+  await withFakeSectigo(replies, async (urls) => {
+    await model.methods.find_domains.execute(
+      { domain: "example.com" },
+      fakeContext(written),
+    );
+    assertEquals(urls[1].includes("/domain/v1?name=example.com"), true);
+    assertEquals(urls[3].includes("/dcv/v1/validation?domain=example.com"), true);
+  });
+  assertEquals(written[0].name, "domain_search_example.com");
+});
