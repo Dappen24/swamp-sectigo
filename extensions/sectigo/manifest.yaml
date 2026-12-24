@@ -1,0 +1,14 @@
+manifestVersion: 1
+name: "@dappen/sectigo"
+version: "2026.12.24.2"
+description: "Read-only access to Sectigo Certificate Manager: list certificate types, find certificates and download them"
+license: MIT
+models:
+  - sectigo.ts
+additionalFiles:
+  - README.md
+  - LICENSE.md
+labels:
+  - sectigo
+  - certificates
+  - pki
