@@ -92,12 +92,26 @@ async function getToken(context: MethodContext): Promise<string> {
   return access_token;
 }
 
-/** Save a downloaded certificate to ~/Downloads and return where it went. */
-async function saveToDownloads(sslId: number, format: string, content: string) {
+/**
+ * Save a downloaded certificate and return where it went. Without `outDir` it
+ * goes to ~/Downloads. A given `outDir` is created if it does not exist.
+ */
+async function saveCertificate(
+  sslId: number,
+  format: string,
+  content: string,
+  outDir?: string,
+) {
+  const home = Deno.env.get("HOME");
+  const dir = outDir ?? (home ? `${home}/Downloads` : undefined);
+  if (!dir) {
+    throw new Error("HOME is not set. Pass outDir to choose where to save.");
+  }
+  await Deno.mkdir(dir, { recursive: true });
   const extension = format === "pkcs7" ? "p7b" : "pem";
   const path = `${
-    Deno.env.get("HOME")
-  }/Downloads/sectigo-${sslId}-${format}.${extension}`;
+    dir.replace(/\/+$/, "")
+  }/sectigo-${sslId}-${format}.${extension}`;
   await Deno.writeTextFile(path, content);
   return path;
 }
@@ -123,7 +137,7 @@ async function sectigoGet(context: MethodContext, path: string) {
  */
 export const model = {
   type: "@dappen/sectigo",
-  version: "2026.12.24.3",
+  version: "2026.12.28.1",
   upgrades: [{
     toVersion: "2026.12.24.2",
     description: "Add certificate search and download",
@@ -131,6 +145,10 @@ export const model = {
   }, {
     toVersion: "2026.12.24.3",
     description: "Add domain search",
+    upgradeAttributes: (old: Record<string, unknown>) => old,
+  }, {
+    toVersion: "2026.12.28.1",
+    description: "download_cert accepts outDir",
     upgradeAttributes: (old: Record<string, unknown>) => old,
   }],
   globalArguments: GlobalArgs,
@@ -277,14 +295,17 @@ export const model = {
     },
     download_cert: {
       description:
-        "Download an issued certificate, its bundle or full chain to ~/Downloads (read-only)",
+        "Download an issued certificate, its bundle or full chain to ~/Downloads, or to outDir (read-only)",
       arguments: z.object({
         sslId: z.number().int().positive().describe("ID from find_certs"),
         format: z.enum(["full-chain", "certificate", "bundle", "pkcs7"])
           .default("full-chain"),
+        outDir: z.string().min(1).optional().describe(
+          "Folder to save into (created if missing). Default: ~/Downloads",
+        ),
       }),
       execute: async (
-        args: { sslId: number; format: keyof typeof FORMATS },
+        args: { sslId: number; format: keyof typeof FORMATS; outDir?: string },
         context: MethodContext,
       ) => {
         context.logger.info("Downloading certificate {sslId}", {
@@ -298,10 +319,11 @@ export const model = {
         if (!content.startsWith("-----BEGIN")) {
           throw new Error("Sectigo did not return a certificate");
         }
-        const filePath = await saveToDownloads(
+        const filePath = await saveCertificate(
           args.sslId,
           args.format,
           content,
+          args.outDir,
         );
         context.logger.info("Saved {filePath}", { filePath });
         const handle = await context.writeResource(
